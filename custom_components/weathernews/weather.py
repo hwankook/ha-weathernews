@@ -357,21 +357,43 @@ class WeatherNewsForecast(WeatherNews):
     # 내일 날씨 추가
     @property
     def extra_state_attributes(self):
-        """Return entity specific state attributes (내일 날씨 속성 추가)."""
+        """Return entity specific state attributes (내일 오전 8시 시간별 데이터 매핑)."""
         attributes = {}
 
-        # 일간 일기예보 데이터를 가져옵니다.
-        forecast = self.forecast_daily
-
-        # forecast[0]은 오늘, forecast[1]은 내일 날씨를 의미합니다.
-        if forecast and len(forecast) > 1:
-            tomorrow = forecast[1]
+        # 일간 예보 데이터 리스트를 가져옵니다.
+        forecast_daily = self.forecast_daily
+        if forecast_daily and len(forecast_daily) > 1:
+            tomorrow = forecast_daily[1]
             attributes.update({
-                "tomorrow_condition": tomorrow.get(ATTR_FORECAST_CONDITION),
-                "tomorrow_temp_high": tomorrow.get(ATTR_FORECAST_TEMP),
+                # 최저
                 "tomorrow_temp_low": tomorrow.get(ATTR_FORECAST_TEMP_LOW),
-                "tomorrow_precipitation_prob": tomorrow.get(ATTR_FORECAST_PRECIPITATION_PROBABILITY),
-                "tomorrow_humidity": tomorrow.get(ATTR_FORECAST_HUMIDITY),
+                # 최고
+                "tomorrow_temp_high": tomorrow.get(ATTR_FORECAST_TEMP),
             })
+
+        # 시간별 예보 데이터 리스트를 가져옵니다.
+        forecast_hourly = self.forecast_hourly
+        if forecast_hourly:
+            for hourly_data in forecast_hourly:
+                time_str = hourly_data.get(ATTR_FORECAST_TIME)
+
+                # 타임스탬프 문자열에서 오전 8시 정각 데이터(T08: 또는 08:)를 찾습니다.
+                if time_str and ("T08:" in str(time_str) or " 08:" in str(time_str)):
+                    attributes.update({
+                        # 날씨 상태 (맑음, 흐림 등)
+                        "tomorrow_condition": hourly_data.get(ATTR_FORECAST_CONDITION),
+                        # 실제 기온
+                        "tomorrow_temperature": hourly_data.get(ATTR_FORECAST_TEMP),
+                        # 체감 온도
+                        "tomorrow_apparent_temperature": hourly_data.get(ATTR_FORECAST_NATIVE_APPARENT_TEMP),
+                        # 예상 강수량 (mm)
+                        "tomorrow_precipitation": hourly_data.get(ATTR_FORECAST_PRECIPITATION),
+                        # 강수 확률 (%)
+                        "tomorrow_precipitation_prob": hourly_data.get(ATTR_FORECAST_PRECIPITATION_PROBABILITY),
+                        # 습도 (%)
+                        "tomorrow_humidity": hourly_data.get(ATTR_FORECAST_HUMIDITY),
+                    })
+                    # 내일 오전 8시 데이터를 확보했으므로 탐색 루프를 즉시 종료합니다.
+                    break
 
         return attributes
