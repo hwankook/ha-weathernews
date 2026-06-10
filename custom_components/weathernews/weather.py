@@ -353,3 +353,25 @@ class WeatherNewsForecast(WeatherNews):
                     self.coordinator.get_forecast(FIELD_WINDSPEED, data)
             }))
         return forecast
+
+    # 내일 날씨 추가
+    @property
+    def extra_state_attributes(self):
+        """Return entity specific state attributes (내일 날씨 속성 추가)."""
+        attributes = {}
+
+        # 일간 일기예보 데이터를 가져옵니다.
+        forecast = self.forecast_daily
+
+        # forecast[0]은 오늘, forecast[1]은 내일 날씨를 의미합니다.
+        if forecast and len(forecast) > 1:
+            tomorrow = forecast[1]
+            attributes.update({
+                "tomorrow_condition": tomorrow.get(ATTR_FORECAST_CONDITION),
+                "tomorrow_temp_high": tomorrow.get(ATTR_FORECAST_TEMP),
+                "tomorrow_temp_low": tomorrow.get(ATTR_FORECAST_TEMP_LOW),
+                "tomorrow_precipitation_prob": tomorrow.get(ATTR_FORECAST_PRECIPITATION_PROBABILITY),
+                "tomorrow_humidity": tomorrow.get(ATTR_FORECAST_HUMIDITY),
+            })
+
+        return attributes
