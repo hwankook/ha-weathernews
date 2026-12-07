@@ -325,6 +325,22 @@ class WeatherUpdateCoordinator(DataUpdateCoordinator):
                 ])
             )
 
+    # kr-weathernews hourly 'prec' is frequently 0.0 even when rain is forecast,
+    # so also treat rain/snow weather codes with a high probability as wet hours.
+    WET_CONDITIONS = ('rainy', 'pouring', 'snowy', 'snowy-rainy', 'lightning-rainy', 'hail')
+    WET_MIN_POP = 50
+
+    def _is_wet_hour(self, hour_data: dict) -> bool:
+        try:
+            if float(hour_data[FIELD_PRECIPITATION]) > 0:
+                return True
+            if int(hour_data[FIELD_PRECIPCHANCE]) < self.WET_MIN_POP:
+                return False
+            condition = self._iconcode_to_condition(int(hour_data[FIELD_ICONCODE]))
+            return condition in self.WET_CONDITIONS
+        except (KeyError, TypeError, ValueError):
+            return False
+
     def _get_precip_hour(self, hours: dict, limit: int, day: int = None):
         data = {}
         end_hour = ''
@@ -333,7 +349,7 @@ class WeatherUpdateCoordinator(DataUpdateCoordinator):
         cmt = '안옴'
         for idx, hour_data in enumerate(hours[:limit]):
             # 강수량이 있으면, 비오는 시작시간
-            if data=={} and float(hour_data[FIELD_PRECIPITATION]) > 0:
+            if data=={} and self._is_wet_hour(hour_data):
                 snowrain = self.tran_key(self._condition_to_snowrain(self._iconcode_to_condition(int(hour_data[FIELD_ICONCODE]))))
                 tomorrow = '' if day==None or day==hour_data['day'] else '내일'
                 cmt = f"{tomorrow} {hour_data['hour']}시 {snowrain}"
@@ -347,15 +363,19 @@ class WeatherUpdateCoordinator(DataUpdateCoordinator):
             if max_pop < int(hour_data[FIELD_PRECIPCHANCE]):
                 max_pop = int(hour_data[FIELD_PRECIPCHANCE])
             # 몇시까지(연속되는 강수량)
-            if data!={} and idx-end_idx == 1 and float(hour_data[FIELD_PRECIPITATION]) > 0:
+            if data!={} and idx-end_idx == 1 and self._is_wet_hour(hour_data):
                 end_idx = idx
                 end_hour = hour_data['hour']
                 end_sum_prec += float(hour_data[FIELD_PRECIPITATION])
-        if sum_prec > 0:
+        if data != {}:
             end_sum_prec = round(end_sum_prec,1)
+            if end_sum_prec > 0:
+                cmt2 = f"{end_hour}시 까지 {int(end_sum_prec) if end_sum_prec == int(end_sum_prec) else end_sum_prec}mm"
+            else:
+                cmt2 = f"{end_hour}시 까지"
             data.update({
                 'cmt': cmt,
-                'cmt2': f"{end_hour}시 까지 {int(end_sum_prec) if end_sum_prec == int(end_sum_prec) else end_sum_prec}mm",
+                'cmt2': cmt2,
                 'hourlimit': limit,
                 'end_hour': end_hour,
                 'end_sum_prec': end_sum_prec,
